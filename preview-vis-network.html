@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <title>vis-network プレビュー</title>
-<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
 <script src="./graph-data.js"></script>
 <style>
   html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
@@ -23,7 +22,7 @@
 </head>
 <body>
 <div id="header">
-  <h1>vis-network</h1>
+  <h1>vis-network 10.1.0</h1>
   <select id="scaleSel">
     <option value="1x">×1（172 / 312）</option>
     <option value="10x">×10（1,720 / 3,210）</option>
@@ -35,7 +34,9 @@
 <div id="graph"></div>
 <div id="info"></div>
 <div id="hint">ドラッグ: 移動 / ホイール: ズーム / クリック: 選択 / ダブルクリック: npmページを開く</div>
-<script>
+<script type="module">
+import { Network, DataSet } from 'https://esm.sh/vis-network@10.1.0/standalone';
+
 const $ = id => document.getElementById(id);
 const setStatus = t => { $('status').textContent = t; };
 const fmt = ms => ms >= 1000 ? (ms/1000).toFixed(1) + ' 秒' : Math.round(ms) + ' ms';
@@ -61,21 +62,21 @@ function build(data, scale) {
   const deg = {};
   data.edges.forEach(e => { deg[e.from]=(deg[e.from]||0)+1; deg[e.to]=(deg[e.to]||0)+1; });
 
-  const nodes = new vis.DataSet(data.nodes.map(n => ({
+  const nodes = new DataSet(data.nodes.map(n => ({
     id: n.id,
     label: n.label ? (n.label.length > 22 ? n.label.slice(0,22)+'…' : n.label) : undefined,
     title: n.title,
     color: { background: n.color, border: n.color, highlight: { background:'#fff', border:n.color } },
     value: (deg[n.id]||0) + 1
   })));
-  const edges = new vis.DataSet(data.edges.map((e,i) => ({ id:i, from:e.from, to:e.to })));
+  const edges = new DataSet(data.edges.map((e,i) => ({ id:i, from:e.from, to:e.to })));
   $('meta').textContent = `${data.nodes.length} nodes / ${data.edges.length} edges`;
 
   const iterations = scale === '100x' ? 50 : scale === '10x' ? 100 : 200;
   const t0 = performance.now();
   setStatus('レイアウト計算中...');
 
-  network = new vis.Network($('graph'), { nodes, edges }, {
+  network = new Network($('graph'), { nodes, edges }, {
     layout: { improvedLayout: scale === '1x' },
     nodes: {
       shape: 'dot',

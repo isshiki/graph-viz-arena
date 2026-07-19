@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <title>vis-network 応用デモ（クラスタリング＋編集UI）</title>
-<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
 <script src="./graph-data.js"></script>
 <style>
   html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
@@ -36,7 +35,9 @@
 <div id="graph"></div>
 <div id="info"></div>
 <div id="hint">クラスタ（枠付きの大きい丸）をクリックすると展開。上部「Edit」から標準の編集UI（ノード追加・エッジ追加・削除）。編集はメモリ内のみで元データは変わりません。クラスタリングも編集UIもvis-network標準機能です</div>
-<script>
+<script type="module">
+import { Network, DataSet } from 'https://esm.sh/vis-network@10.1.0/standalone';
+
 const $ = id => document.getElementById(id);
 const setStatus = t => { $('status').textContent = t; };
 
@@ -46,7 +47,7 @@ try {
   const byId = Object.fromEntries(GRAPH_DATA.nodes.map(n => [n.id, n]));
 
   // クラスタ判定用に group / type をノードデータに持たせる
-  const nodes = new vis.DataSet(GRAPH_DATA.nodes.map(n => ({
+  const nodes = new DataSet(GRAPH_DATA.nodes.map(n => ({
     id: n.id,
     label: n.label.length > 22 ? n.label.slice(0,22)+'…' : n.label,
     title: n.title,
@@ -55,7 +56,7 @@ try {
     color: { background: n.color, border: n.color, highlight: { background:'#fff', border:n.color } },
     value: (deg[n.id]||0) + 1
   })));
-  const edges = new vis.DataSet(GRAPH_DATA.edges.map((e,i) => ({ id:'e'+i, from:e.from, to:e.to })));
+  const edges = new DataSet(GRAPH_DATA.edges.map((e,i) => ({ id:'e'+i, from:e.from, to:e.to })));
 
   // 分類ごとの色をデータから自動取得
   const groupColor = {}, typeColor = {};
@@ -65,7 +66,7 @@ try {
   });
 
   setStatus('レイアウト計算中...');
-  const network = new vis.Network($('graph'), { nodes, edges }, {
+  const network = new Network($('graph'), { nodes, edges }, {
     nodes: {
       shape: 'dot',
       scaling: { min: 4, max: 26 },

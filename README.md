@@ -4,6 +4,8 @@
 
 Qiita記事「（記事公開後にリンクを追加）」の付属資料です。
 
+**ライブデモ:** https://isshiki.github.io/graph-viz-arena/ （GitHub Pages有効化後に動作）
+
 ## 使い方
 
 リポジトリを取得して `index.html` をブラウザで開くだけです（ビルド不要）。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>force-graph プレビュー</title>
-<script src="https://unpkg.com/force-graph@1/dist/force-graph.min.js"></script>
+<script src="https://unpkg.com/force-graph@1.51.4/dist/force-graph.min.js"></script>
 <script src="./graph-data.js"></script>
 <style>
   html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
@@ -88,7 +88,7 @@ function build(raw, scale) {
     .nodeColor(n => highlightNodes.size && !highlightNodes.has(n) ? 'rgba(90,90,90,0.35)' : n.color)
     .linkColor(l => highlightLinks.has(l) ? '#bbb' : 'rgba(110,110,110,0.25)')
     .linkWidth(l => highlightLinks.has(l) ? 2 : 1)
-    .autoPauseRedraw(false)
+    .autoPauseRedraw(scale !== '1x') // ×1はホバーハイライト描画のため常時再描画が必要
     .onEngineStop(() => setStatus(`安定化まで ${fmt(performance.now() - t0)}`))
     .onNodeClick(n => {
       const now = Date.now();

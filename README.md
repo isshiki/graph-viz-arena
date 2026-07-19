@@ -4,7 +4,9 @@
 
 Qiita記事「（記事公開後にリンクを追加）」の付属資料です。
 
-**ライブデモ:** https://isshiki.github.io/graph-viz-arena/ （GitHub Pages有効化後に動作）
+**ライブデモ:** https://isshiki.github.io/graph-viz-arena/
+
+![デモのトップページ](screenshots/00-top.png)
 
 ## 使い方
 

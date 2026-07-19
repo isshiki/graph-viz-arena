@@ -2,7 +2,7 @@
 
 同一データを5つのJavaScriptグラフ可視化ライブラリ（vis-network / force-graph / Cytoscape.js / Sigma.js / D3.js）で実装し、見た目・操作感・スケール耐性を比較するデモ集です。
 
-Qiita記事「（記事公開後にリンクを追加）」の付属資料です。
+Qiita記事「[Obsidian風グラフビューを5つのJavaScriptライブラリで比較実装した](https://qiita.com/isshiki/items/7901b1863fd6c1c31d5b)」の付属資料です。
 
 **ライブデモ:** https://isshiki.github.io/graph-viz-arena/
 

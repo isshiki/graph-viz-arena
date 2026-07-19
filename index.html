@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>関係グラフ ライブラリ比較デモ</title>
+<style>
+  body{margin:0;min-height:100vh;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;padding:32px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#888;font-size:13px;margin-bottom:24px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;max-width:1100px}
+  a.card{display:block;background:#252525;border:1px solid #3a3a3a;border-radius:10px;padding:16px;text-decoration:none;color:#ddd;transition:border-color .15s}
+  a.card:hover{border-color:#7aa2f7}
+  .card h2{font-size:15px;margin:0 0 6px;color:#7aa2f7}
+  .card .tag{display:inline-block;font-size:10px;background:#333;border-radius:4px;padding:2px 6px;margin-right:4px;color:#aaa}
+  .card p{font-size:12px;color:#999;margin:8px 0 0;line-height:1.5}
+  .note{max-width:1100px;margin-top:24px;font-size:12px;color:#777;line-height:1.7}
+  .note b{color:#aaa}
+</style>
+</head>
+<body>
+<h1>関係グラフ ライブラリ比較デモ</h1>
+<div class="sub">同一データ（npm依存関係グラフ: 172ノード / 312エッジ）を5つのライブラリで実装比較。各プレビューに ×1 / ×10 / ×100 のスケール切替付き</div>
+<div class="grid">
+  <a class="card" href="preview-vis-network.html">
+    <h2>vis-network</h2>
+    <span class="tag">Canvas</span><span class="tag">標準機能が豊富</span>
+    <p>物理シミュレーション・クラスタリング・編集UIまで標準装備の全部入り。設定オブジェクトを書くだけで動く、導入が最も簡単な定番。</p>
+  </a>
+  <a class="card" href="preview-force-graph.html">
+    <h2>force-graph</h2>
+    <span class="tag">Canvas</span><span class="tag">軽量・演出が得意</span>
+    <p>d3-forceベースの物理配置。ホバーで隣接ノードをハイライトするなど動きのある表現が少ないコードで書ける。3D/VR/React版も同系列。</p>
+  </a>
+  <a class="card" href="preview-cytoscape.html">
+    <h2>Cytoscape.js</h2>
+    <span class="tag">Canvas</span><span class="tag">分析向き</span>
+    <p>レイアウトアルゴリズムとグラフ分析機能（中心性・最短経路など）が豊富。クリックで隣接以外を薄く表示。</p>
+  </a>
+  <a class="card" href="preview-sigma.html">
+    <h2>Sigma.js</h2>
+    <span class="tag">WebGL</span><span class="tag">大規模向き</span>
+    <p>WebGL描画で大規模グラフに強い。レイアウト計算（ForceAtlas2）と描画が分離しており、スケールテストで両者の負荷の違いを体感できる。</p>
+  </a>
+  <a class="card" href="preview-d3.html">
+    <h2>D3.js (d3-force)</h2>
+    <span class="tag">SVG実装</span><span class="tag">自由度最高</span>
+    <p>すべて自作のリファレンス実装（今回はSVG。D3自体はCanvas/HTMLも可）。カスタマイズの上限が最も高いが実装量も最多。</p>
+  </a>
+  <a class="card" href="preview-vis-advanced.html">
+    <h2>vis-network 応用（クラスタリング＋編集UI）</h2>
+    <span class="tag">標準機能のみ</span>
+    <p>エコシステム/依存種別でのクラスタ化・末端の折りたたみ・ノード/エッジの追加削除UI。すべてvis-network標準装備で追加ライブラリなし。</p>
+  </a>
+</div>
+<div class="note">
+  <b>共通操作:</b> ドラッグ=移動 / ホイール=ズーム / クリック=選択（詳細パネル表示） / ダブルクリック=npmパッケージページを開く<br>
+  <b>スケール切替:</b> ヘッダーのセレクタで ×1（172ノード）/ ×10（1,720）/ ×100（17,200）を切替。ステータス欄に表示までの実測時間が出ます。×10以上ではラベル・ホバー演出を省略しています<br>
+  <b>警告:</b> ×100は実装方式の差が大きく出ます。特にD3（SVG実装）の×100はブラウザがクラッシュ同然になることがあります。未保存の作業があるブラウザでは実行しないでください<br>
+  <b>データ:</b> 比較対象ライブラリ自身のnpm依存関係グラフ。<code>tools/build-graph-from-lock.py</code> でpackage-lock.jsonから自動生成（同じスキーマのJSONなら任意のデータに差し替え可能）<br>
+  <b>注意:</b> 各ライブラリはCDN（unpkg / cdnjs）から読み込むため、表示にはインターネット接続が必要です
+</div>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# 内部データ・下書き（万一持ち込んでも公開しない）
+internal-graph-data.json.bak
+library-comparison-report.md
+
+# 作業ファイル
+node_modules/
+.DS_Store
+Thumbs.db

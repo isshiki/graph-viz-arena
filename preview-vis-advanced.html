@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>vis-network 応用デモ（クラスタリング＋編集UI）</title>
+<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+<script src="./graph-data.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
+  #header{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#161616;border-bottom:1px solid #333;z-index:10}
+  #header h1{font-size:14px;margin:0 10px 0 0;font-weight:600;white-space:nowrap}
+  #header button{background:#2d2d2d;color:#ddd;border:1px solid #444;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+  #header button:hover{border-color:#7aa2f7;color:#fff}
+  #status{font-size:12px;color:#c9a24b;margin-left:6px}
+  #graph{position:absolute;top:44px;bottom:0;left:0;right:0}
+  #info{position:fixed;right:12px;top:56px;width:280px;background:#252525;border:1px solid #3a3a3a;border-radius:8px;padding:12px;font-size:12px;display:none;z-index:10}
+  #info h2{font-size:13px;margin:0 0 8px;word-break:break-all}
+  #info .row{margin:3px 0;color:#aaa}
+  #info .row b{color:#ddd}
+  #info a{color:#7aa2f7;word-break:break-all}
+  #hint{position:fixed;left:12px;bottom:10px;font-size:11px;color:#666;z-index:10;max-width:70%}
+  div.vis-manipulation{background:#161616 !important;border-bottom:1px solid #333 !important}
+  div.vis-manipulation .vis-label, div.vis-edit-mode .vis-label{color:#ddd !important}
+  div.vis-edit-mode{background:#161616 !important}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>vis-network 応用</h1>
+  <button id="btnGroup">エコシステムでクラスタ化</button>
+  <button id="btnType">依存種別でクラスタ化</button>
+  <button id="btnOutlier">末端をたたむ</button>
+  <button id="btnOpen">すべて展開</button>
+  <span id="status"></span>
+</div>
+<div id="graph"></div>
+<div id="info"></div>
+<div id="hint">クラスタ（枠付きの大きい丸）をクリックすると展開。上部「Edit」から標準の編集UI（ノード追加・エッジ追加・削除）。編集はメモリ内のみで元データは変わりません。クラスタリングも編集UIもvis-network標準機能です</div>
+<script>
+const $ = id => document.getElementById(id);
+const setStatus = t => { $('status').textContent = t; };
+
+try {
+  const deg = {};
+  GRAPH_DATA.edges.forEach(e => { deg[e.from]=(deg[e.from]||0)+1; deg[e.to]=(deg[e.to]||0)+1; });
+  const byId = Object.fromEntries(GRAPH_DATA.nodes.map(n => [n.id, n]));
+
+  // クラスタ判定用に group / type をノードデータに持たせる
+  const nodes = new vis.DataSet(GRAPH_DATA.nodes.map(n => ({
+    id: n.id,
+    label: n.label.length > 22 ? n.label.slice(0,22)+'…' : n.label,
+    title: n.title,
+    grp: n.group,
+    ntype: n.type,
+    color: { background: n.color, border: n.color, highlight: { background:'#fff', border:n.color } },
+    value: (deg[n.id]||0) + 1
+  })));
+  const edges = new vis.DataSet(GRAPH_DATA.edges.map((e,i) => ({ id:'e'+i, from:e.from, to:e.to })));
+
+  // 分類ごとの色をデータから自動取得
+  const groupColor = {}, typeColor = {};
+  GRAPH_DATA.nodes.forEach(n => {
+    if (!groupColor[n.group]) groupColor[n.group] = n.color;
+    if (!typeColor[n.type]) typeColor[n.type] = n.color;
+  });
+
+  setStatus('レイアウト計算中...');
+  const network = new vis.Network($('graph'), { nodes, edges }, {
+    nodes: {
+      shape: 'dot',
+      scaling: { min: 4, max: 26 },
+      font: { color: '#bbb', size: 11, strokeWidth: 3, strokeColor: '#1e1e1e' }
+    },
+    edges: { color: { color: '#484848', highlight: '#999' }, width: 1, smooth: false },
+    physics: {
+      solver: 'forceAtlas2Based',
+      forceAtlas2Based: { gravitationalConstant: -45, springLength: 70, damping: 0.6 },
+      stabilization: { iterations: 200 }
+    },
+    interaction: { hover: true, tooltipDelay: 200 },
+    manipulation: {
+      enabled: true,
+      addNode: (data, cb) => {
+        const label = prompt('新しいノードの名前', '新規ノード');
+        if (label === null) return cb(null);
+        data.label = label; data.color = '#c98a4b'; data.value = 1;
+        cb(data);
+      },
+      addEdge: (data, cb) => {
+        if (data.from === data.to && !confirm('自己ループを作成しますか？')) return cb(null);
+        cb(data);
+      },
+      editEdge: true,
+      deleteNode: true,
+      deleteEdge: true
+    }
+  });
+
+  const done = () => { setStatus(''); network.fit(); };
+  network.once('stabilizationIterationsDone', done);
+  setTimeout(() => { if ($('status').textContent) done(); }, 12000); // フォールバック
+
+  // ===== クラスタリング（すべてvis-network標準機能） =====
+  function clusterByField(field, colorMap, valueOf) {
+    openAll();
+    const values = [...new Set(GRAPH_DATA.nodes.map(valueOf))];
+    values.forEach(v => {
+      network.cluster({
+        joinCondition: nd => nd[field] === v,
+        processProperties: (cp, children) => {
+          cp.label = `${v}（${children.length}）`;
+          cp.value = children.length * 2;
+          return cp;
+        },
+        clusterNodeProperties: {
+          shape: 'dot',
+          color: { background: colorMap[v] || '#888', border: '#fff' },
+          font: { size: 15, color: '#fff', strokeWidth: 4, strokeColor: '#1e1e1e' },
+          borderWidth: 2
+        }
+      });
+    });
+  }
+  function openAll() {
+    Object.keys(network.body.nodes)
+      .filter(id => network.isCluster(id))
+      .forEach(id => network.openCluster(id));
+  }
+  $('btnGroup').onclick = () => clusterByField('grp', groupColor, n => n.group);
+  $('btnType').onclick = () => clusterByField('ntype', typeColor, n => n.type);
+  $('btnOutlier').onclick = () => network.clusterOutliers();
+  $('btnOpen').onclick = openAll;
+
+  // クラスタはクリックで展開、通常ノードは詳細パネル
+  network.on('click', p => {
+    if (!p.nodes.length) { $('info').style.display = 'none'; return; }
+    const id = p.nodes[0];
+    if (network.isCluster(id)) { network.openCluster(id); return; }
+    const n = byId[id];
+    if (!n) return; // 編集UIで追加されたノード
+    $('info').style.display = 'block';
+    $('info').innerHTML = `<h2>${n.title}</h2>
+      <div class="row"><b>分類:</b> ${n.group} / ${n.type}</div>
+      <div class="row"><b>バージョン:</b> ${n.status}</div>
+      <div class="row"><b>接続数:</b> ${deg[n.id]||0}</div>
+      <div class="row"><a href="${BASE_URL + n.url}" target="_blank">${BASE_URL + n.url}</a></div>`;
+  });
+  network.on('doubleClick', p => {
+    if (p.nodes.length && !network.isCluster(p.nodes[0])) {
+      const n = byId[p.nodes[0]];
+      if (n && n.url) window.open(BASE_URL + n.url, '_blank');
+    }
+  });
+} catch (err) {
+  setStatus('エラー: ' + err.message);
+  console.error(err);
+}
+</script>
+</body>
+</html>

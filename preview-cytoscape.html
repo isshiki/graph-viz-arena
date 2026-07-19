@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Cytoscape.js プレビュー</title>
+<script src="https://unpkg.com/cytoscape@3/dist/cytoscape.min.js"></script>
+<script src="./graph-data.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
+  #header{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#161616;border-bottom:1px solid #333;z-index:10;font-size:13px}
+  #header h1{font-size:15px;margin:0;font-weight:600}
+  #header .meta{font-size:12px;color:#888}
+  select{background:#2d2d2d;color:#ddd;border:1px solid #444;border-radius:6px;padding:4px 8px;font-size:12px}
+  #status{font-size:12px;color:#c9a24b}
+  #graph{position:absolute;top:44px;bottom:0;left:0;right:0}
+  #info{position:fixed;right:12px;top:56px;width:280px;background:#252525;border:1px solid #3a3a3a;border-radius:8px;padding:12px;font-size:12px;display:none;z-index:10}
+  #info h2{font-size:13px;margin:0 0 8px;word-break:break-all}
+  #info .row{margin:3px 0;color:#aaa}
+  #info .row b{color:#ddd}
+  #info a{color:#7aa2f7;word-break:break-all}
+  #hint{position:fixed;left:12px;bottom:10px;font-size:11px;color:#666;z-index:10}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>Cytoscape.js</h1>
+  <select id="scaleSel">
+    <option value="1x">×1（172 / 312）</option>
+    <option value="10x">×10（1,720 / 3,210）</option>
+    <option value="100x">×100（17,200 / 32,190）</option>
+  </select>
+  <span class="meta" id="meta"></span>
+  <span id="status"></span>
+</div>
+<div id="graph"></div>
+<div id="info"></div>
+<div id="hint">ドラッグ: 移動 / ホイール: ズーム / クリック: 選択（隣接ハイライト） / ダブルクリック: npmページを開く</div>
+<script>
+const $ = id => document.getElementById(id);
+const setStatus = t => { $('status').textContent = t; };
+const fmt = ms => ms >= 1000 ? (ms/1000).toFixed(1) + ' 秒' : Math.round(ms) + ' ms';
+
+let cy = null, currentScale = '1x';
+const dataCache = { '1x': GRAPH_DATA };
+
+function loadScaled(s) {
+  return new Promise((res, rej) => {
+    if (dataCache[s]) return res(dataCache[s]);
+    const el = document.createElement('script');
+    el.src = `graph-data-${s}.js`;
+    el.onload = () => { dataCache[s] = window.GRAPH_DATA_SCALED; res(dataCache[s]); };
+    el.onerror = rej;
+    document.head.appendChild(el);
+  });
+}
+
+function build(data, scale) {
+  if (cy) { cy.destroy(); cy = null; }
+  $('info').style.display = 'none';
+  const deg = {};
+  data.edges.forEach(e => { deg[e.from]=(deg[e.from]||0)+1; deg[e.to]=(deg[e.to]||0)+1; });
+  const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
+  $('meta').textContent = `${data.nodes.length} nodes / ${data.edges.length} edges`;
+
+  // ×1,×10はcose（体感ポイント）、×100は現実的でないためランダム配置
+  const layout = scale === '100x'
+    ? { name: 'random' }
+    : { name: 'cose', animate: false, numIter: scale === '10x' ? 250 : 600, nodeOverlap: 8, idealEdgeLength: 60 };
+  const t0 = performance.now();
+  setStatus(scale === '100x' ? 'ランダム配置で描画中（coseレイアウトは非現実的なため）...' : 'coseレイアウト計算中...');
+
+  cy = cytoscape({
+    container: $('graph'),
+    elements: [
+      ...data.nodes.map(n => ({ data: {
+        id: n.id,
+        label: n.label ? (n.label.length > 20 ? n.label.slice(0,20)+'…' : n.label) : '',
+        color: n.color,
+        size: 8 + Math.sqrt(deg[n.id]||0) * 4
+      }})),
+      ...data.edges.map((e,i) => ({ data: { id: 'e'+i, source: e.from, target: e.to }}))
+    ],
+    style: [
+      { selector: 'node', style: {
+        'background-color': 'data(color)',
+        'width': 'data(size)', 'height': 'data(size)',
+        'label': scale === '1x' ? 'data(label)' : '',
+        'font-size': 7, 'color': '#aaa',
+        'text-valign': 'bottom', 'text-margin-y': 3,
+        'min-zoomed-font-size': 9
+      }},
+      { selector: 'edge', style: { 'width': 1, 'line-color': '#484848', 'curve-style': 'haystack' }},
+      { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#fff' }},
+      { selector: '.faded', style: { 'opacity': 0.15 }},
+      { selector: '.hl-edge', style: { 'line-color': '#999', 'width': 2 }}
+    ],
+    layout,
+    wheelSensitivity: 0.3
+  });
+
+  cy.on('layoutstop', () => setStatus(`表示まで ${fmt(performance.now() - t0)}（${layout.name}）`));
+
+  cy.on('tap', 'node', evt => {
+    const node = evt.target;
+    const n = byId[node.id()];
+    if (scale === '1x') {
+      cy.elements().removeClass('faded hl-edge');
+      const hood = node.closedNeighborhood();
+      cy.elements().not(hood).addClass('faded');
+      hood.edges().addClass('hl-edge');
+    }
+    $('info').style.display = 'block';
+    $('info').innerHTML = (n && n.title) ? `<h2>${n.title}</h2>
+      <div class="row"><b>分類:</b> ${n.group} / ${n.type}</div>
+      <div class="row"><b>バージョン:</b> ${n.status}</div>
+      <div class="row"><b>接続数:</b> ${deg[n.id]||0}</div>
+      <div class="row"><a href="${BASE_URL + n.url}" target="_blank">${BASE_URL + n.url}</a></div>`
+      : `<h2>${node.id()}</h2><div class="row">スケールテスト用の複製ノード</div>`;
+  });
+  cy.on('tap', evt => {
+    if (evt.target === cy) {
+      cy.elements().removeClass('faded hl-edge');
+      $('info').style.display = 'none';
+    }
+  });
+  cy.on('dbltap', 'node', evt => {
+    const n = byId[evt.target.id()];
+    if (n && n.url) window.open(BASE_URL + n.url, '_blank');
+  });
+}
+
+$('scaleSel').onchange = async e => {
+  const s = e.target.value;
+  if (s === '100x' && !confirm('17,200ノードを描画します。ブラウザが固まる可能性があります。続行しますか？')) {
+    e.target.value = currentScale; return;
+  }
+  if (s === '10x' && !confirm('1,720ノードのcoseレイアウトは計算に時間がかかります（それを体感するテストです）。続行しますか？')) {
+    e.target.value = currentScale; return;
+  }
+  setStatus('データ読み込み中...');
+  try { const d = await loadScaled(s); currentScale = s; build(d, s); }
+  catch { setStatus('データ読み込みに失敗しました'); }
+};
+
+build(GRAPH_DATA, '1x');
+</script>
+</body>
+</html>

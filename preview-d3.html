@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>D3.js プレビュー</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="./graph-data.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#1e1e1e;color:#ddd;font-family:"Segoe UI",Meiryo,sans-serif;overflow:hidden}
+  #header{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#161616;border-bottom:1px solid #333;z-index:10;font-size:13px}
+  #header h1{font-size:15px;margin:0;font-weight:600}
+  #header .meta{font-size:12px;color:#888}
+  select{background:#2d2d2d;color:#ddd;border:1px solid #444;border-radius:6px;padding:4px 8px;font-size:12px}
+  #status{font-size:12px;color:#c9a24b}
+  svg{position:absolute;top:44px;bottom:0;left:0;right:0;width:100%;height:calc(100% - 44px)}
+  #info{position:fixed;right:12px;top:56px;width:280px;background:#252525;border:1px solid #3a3a3a;border-radius:8px;padding:12px;font-size:12px;display:none;z-index:10}
+  #info h2{font-size:13px;margin:0 0 8px;word-break:break-all}
+  #info .row{margin:3px 0;color:#aaa}
+  #info .row b{color:#ddd}
+  #info a{color:#7aa2f7;word-break:break-all}
+  #hint{position:fixed;left:12px;bottom:10px;font-size:11px;color:#666;z-index:10}
+  .node{cursor:pointer}
+  text{pointer-events:none;fill:#aaa;font-size:9px}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>D3.js (d3-force / SVG実装)</h1>
+  <select id="scaleSel">
+    <option value="1x">×1（172 / 312）</option>
+    <option value="10x">×10（1,720 / 3,210）</option>
+    <option value="100x">×100（17,200 / 32,190）</option>
+  </select>
+  <span class="meta" id="meta"></span>
+  <span id="status"></span>
+</div>
+<svg id="svg"></svg>
+<div id="info"></div>
+<div id="hint">ドラッグ: 移動 / ホイール: ズーム / クリック: 選択（隣接ハイライト） / ダブルクリック: npmページを開く</div>
+<script>
+const $ = id => document.getElementById(id);
+const setStatus = t => { $('status').textContent = t; };
+const fmt = ms => ms >= 1000 ? (ms/1000).toFixed(1) + ' 秒' : Math.round(ms) + ' ms';
+
+let sim = null, currentScale = '1x';
+const dataCache = { '1x': GRAPH_DATA };
+const svg = d3.select('#svg');
+const g = svg.append('g');
+const zoom = d3.zoom().scaleExtent([0.05, 8]).on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom).on('dblclick.zoom', null);
+
+function loadScaled(s) {
+  return new Promise((res, rej) => {
+    if (dataCache[s]) return res(dataCache[s]);
+    const el = document.createElement('script');
+    el.src = `graph-data-${s}.js`;
+    el.onload = () => { dataCache[s] = window.GRAPH_DATA_SCALED; res(dataCache[s]); };
+    el.onerror = rej;
+    document.head.appendChild(el);
+  });
+}
+
+function build(data, scale) {
+  if (sim) { sim.stop(); sim = null; }
+  g.selectAll('*').remove();
+  $('info').style.display = 'none';
+
+  const deg = {};
+  data.edges.forEach(e => { deg[e.from]=(deg[e.from]||0)+1; deg[e.to]=(deg[e.to]||0)+1; });
+  const nodes = data.nodes.map(n => ({ ...n, r: 3 + Math.sqrt(deg[n.id]||0) * 1.8 }));
+  const links = data.edges.map(e => ({ source: e.from, target: e.to }));
+  const neighbors = {};
+  data.edges.forEach(e => {
+    (neighbors[e.from] = neighbors[e.from] || new Set()).add(e.to);
+    (neighbors[e.to] = neighbors[e.to] || new Set()).add(e.from);
+  });
+  $('meta').textContent = `${nodes.length} nodes / ${links.length} edges`;
+  const t0 = performance.now();
+  setStatus('ライブシミュレーション中...（SVG＝DOM要素数がそのまま負荷になります）');
+
+  const W = window.innerWidth, H = window.innerHeight - 44;
+  sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(55).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(-70))
+    .force('center', d3.forceCenter(W/2, H/2));
+  if (scale === '1x') sim.force('collide', d3.forceCollide().radius(d => d.r + 2));
+  sim.on('end', () => setStatus(`安定化まで ${fmt(performance.now() - t0)}`));
+
+  const link = g.append('g').selectAll('line').data(links).join('line')
+    .attr('stroke', '#484848').attr('stroke-width', 1);
+
+  const node = g.append('g').selectAll('circle').data(nodes).join('circle')
+    .attr('class', 'node')
+    .attr('r', d => d.r)
+    .attr('fill', d => d.color)
+    .call(d3.drag()
+      .on('start', (e,d) => { if(!e.active) sim.alphaTarget(0.2).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (e,d) => { d.fx=e.x; d.fy=e.y; })
+      .on('end',   (e,d) => { if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+  node.append('title').text(d => d.title || d.id);
+
+  const label = g.append('g').selectAll('text')
+    .data(scale === '1x' ? nodes.filter(d => (deg[d.id]||0) >= 4 && d.label) : [])
+    .join('text')
+    .attr('text-anchor', 'middle')
+    .text(d => d.label.length > 20 ? d.label.slice(0,20)+'…' : d.label);
+
+  sim.on('tick', () => {
+    link.attr('x1', d=>d.source.x).attr('y1', d=>d.source.y)
+        .attr('x2', d=>d.target.x).attr('y2', d=>d.target.y);
+    node.attr('cx', d=>d.x).attr('cy', d=>d.y);
+    label.attr('x', d=>d.x).attr('y', d=>d.y + d.r + 10);
+  });
+
+  node.on('click', (e, d) => {
+    e.stopPropagation();
+    const nb = neighbors[d.id] || new Set();
+    node.attr('opacity', o => (o.id===d.id || nb.has(o.id)) ? 1 : 0.15);
+    link.attr('stroke', l => (l.source.id===d.id || l.target.id===d.id) ? '#999' : '#333');
+    $('info').style.display = 'block';
+    $('info').innerHTML = d.title ? `<h2>${d.title}</h2>
+      <div class="row"><b>分類:</b> ${d.group} / ${d.type}</div>
+      <div class="row"><b>バージョン:</b> ${d.status}</div>
+      <div class="row"><b>接続数:</b> ${deg[d.id]||0}</div>
+      <div class="row"><a href="${BASE_URL + d.url}" target="_blank">${BASE_URL + d.url}</a></div>`
+      : `<h2>${d.id}</h2><div class="row">スケールテスト用の複製ノード</div>`;
+  });
+  node.on('dblclick', (e, d) => {
+    e.stopPropagation();
+    if (d.url) window.open(BASE_URL + d.url, '_blank');
+  });
+  svg.on('click', () => {
+    node.attr('opacity', 1);
+    link.attr('stroke', '#484848');
+    $('info').style.display = 'none';
+  });
+}
+
+$('scaleSel').onchange = async e => {
+  const s = e.target.value;
+  if (s === '100x' && !confirm('【危険】17,200個のSVG要素を作ります。ブラウザがクラッシュ同然になった報告があります。保存していない作業がある場合は実行しないでください。続行しますか？')) {
+    e.target.value = currentScale; return;
+  }
+  if (s === '10x' && !confirm('1,720個のSVG要素を作ります。描画後の操作（マウス）が重くなる可能性があります。続行しますか？')) {
+    e.target.value = currentScale; return;
+  }
+  setStatus('データ読み込み中...');
+  try { const d = await loadScaled(s); currentScale = s; build(d, s); }
+  catch { setStatus('データ読み込みに失敗しました'); }
+};
+
+build(GRAPH_DATA, '1x');
+</script>
+</body>
+</html>
